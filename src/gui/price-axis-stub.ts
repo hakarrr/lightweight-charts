@@ -37,7 +37,7 @@ export class PriceAxisStub implements IDestroyable {
 	private readonly _isLeft: boolean;
 	private _size: Size = size({ width: 0, height: 0 });
 	private readonly _borderVisible: BorderVisibleGetter;
-	private readonly _backgroundColorGetter: ColorGetter;
+	private readonly _colorGetter: ColorGetter;
 
 	public constructor(
 		side: PriceAxisWidgetSide,
@@ -51,7 +51,7 @@ export class PriceAxisStub implements IDestroyable {
 
 		this._options = options;
 		this._borderVisible = borderVisible;
-		this._backgroundColorGetter = backgroundColorGetter;
+		this._colorGetter = backgroundColorGetter;
 
 		this._cell = document.createElement('div');
 		this._cell.style.width = '25px';
@@ -139,7 +139,7 @@ export class PriceAxisStub implements IDestroyable {
 	}
 
 	private _drawBackground({ context: ctx, bitmapSize }: BitmapCoordinatesRenderingScope): void {
-		clearRect(ctx, 0, 0, bitmapSize.width, bitmapSize.height, this._backgroundColorGetter());
+		clearRect(ctx, 0, 0, bitmapSize.width, bitmapSize.height, this._colorGetter());
 	}
 
 	private readonly _canvasSuggestedBitmapSizeChangedHandler = () => this.paint(InvalidationLevel.Full);

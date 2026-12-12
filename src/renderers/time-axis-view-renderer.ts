@@ -75,34 +75,27 @@ export class TimeAxisViewRenderer implements ITimeAxisViewRenderer {
 
 			const x1scaled = Math.round(x1 * horizontalPixelRatio);
 			const x2scaled = Math.round(x2 * horizontalPixelRatio);
-			const scaledLabelHeight = Math.round(labelHeight * verticalPixelRatio);
-			const y1scaled = positionTop ? bitmapSize.height - scaledLabelHeight : 0;
-			const y2scaled = positionTop ? bitmapSize.height : scaledLabelHeight;
+			const y1scaled = 0;
+			const y2scaled = Math.round(labelHeight * verticalPixelRatio);
 			const radiusScaled = Math.round(radius * horizontalPixelRatio);
-			ctx.beginPath();
 			if (positionTop) {
-				// rounded corners on the free (top) end, square at the attachment (bottom) edge
-				ctx.moveTo(x1scaled, y2scaled);
-				ctx.lineTo(x1scaled, y1scaled + radiusScaled);
-				ctx.arcTo(x1scaled, y1scaled, x1scaled + radiusScaled, y1scaled, radiusScaled);
-				ctx.lineTo(x2scaled - radiusScaled, y1scaled);
-				ctx.arcTo(x2scaled, y1scaled, x2scaled, y1scaled + radiusScaled, radiusScaled);
-				ctx.lineTo(x2scaled, y2scaled);
-			} else {
-				ctx.moveTo(x1scaled, y1scaled);
-				ctx.lineTo(x1scaled, y2scaled - radiusScaled);
-				ctx.arcTo(x1scaled, y2scaled, x1scaled + radiusScaled, y2scaled, radiusScaled);
-				ctx.lineTo(x2scaled - radiusScaled, y2scaled);
-				ctx.arcTo(x2scaled, y2scaled, x2scaled, y2scaled - radiusScaled, radiusScaled);
-				ctx.lineTo(x2scaled, y1scaled);
+				// mirror the label box vertically so the rounded corners end up on the free edge
+				ctx.translate(0, bitmapSize.height);
+				ctx.scale(1, -1);
 			}
+			ctx.beginPath();
+			ctx.moveTo(x1scaled, y1scaled);
+			ctx.lineTo(x1scaled, y2scaled - radiusScaled);
+			ctx.arcTo(x1scaled, y2scaled, x1scaled + radiusScaled, y2scaled, radiusScaled);
+			ctx.lineTo(x2scaled - radiusScaled, y2scaled);
+			ctx.arcTo(x2scaled, y2scaled, x2scaled, y2scaled - radiusScaled, radiusScaled);
+			ctx.lineTo(x2scaled, y1scaled);
 			ctx.fill();
 
 			if (data.tickVisible) {
 				const tickX = Math.round(data.coordinate * horizontalPixelRatio);
-				const tickLen = Math.round(rendererOptions.tickLength * verticalPixelRatio);
-				const tickTop = positionTop ? y2scaled - tickLen : y1scaled;
-				const tickBottom = positionTop ? y2scaled : y1scaled + tickLen;
+				const tickTop = y1scaled;
+				const tickBottom = Math.round((tickTop + rendererOptions.tickLength) * verticalPixelRatio);
 
 				ctx.fillStyle = data.color;
 				const tickWidth = Math.max(1, Math.floor(horizontalPixelRatio));
@@ -114,14 +107,8 @@ export class TimeAxisViewRenderer implements ITimeAxisViewRenderer {
 		target.useMediaCoordinateSpace(({ context: ctx, mediaSize }: MediaCoordinatesRenderingScope) => {
 			const data = ensureNotNull(this._data);
 
-			const yBox = positionTop ? mediaSize.height - labelHeight : 0;
-			// mirrored vertical stack for position='top': [paddingBottom, text, paddingTop, tick, border]
-			const yText = positionTop
-				? yBox + rendererOptions.paddingBottom + rendererOptions.fontSize / 2
-				: yBox +
-				rendererOptions.borderSize +
-				rendererOptions.tickLength +
-				rendererOptions.paddingTop +
+			// the vertical stack is mirrored for position='top': [paddingBottom, text, paddingTop, tick, border]
+			const yText = (positionTop ? mediaSize.height - labelHeight + rendererOptions.paddingBottom : rendererOptions.borderSize + rendererOptions.tickLength + rendererOptions.paddingTop) +
 				rendererOptions.fontSize / 2;
 
 			ctx.font = rendererOptions.font;

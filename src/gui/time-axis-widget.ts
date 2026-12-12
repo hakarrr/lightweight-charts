@@ -363,22 +363,18 @@ export class TimeAxisWidget<HorzScaleItem> implements MouseEventHandlers, IDestr
 		}
 	}
 
-	private _isPositionedOnTop(): boolean {
-		return this._chart.options().timeScale.position === 'top';
-	}
-
 	private _drawBackground({ context: ctx, bitmapSize }: BitmapCoordinatesRenderingScope): void {
 		const model = this._chart.model();
-		const backgroundColor = this._isPositionedOnTop() ? model.backgroundTopColor() : model.backgroundBottomColor();
-		clearRect(ctx, 0, 0, bitmapSize.width, bitmapSize.height, backgroundColor);
+		clearRect(ctx, 0, 0, bitmapSize.width, bitmapSize.height, this._getRendererOptions().position === 'top' ? model.backgroundTopColor() : model.backgroundBottomColor());
 	}
 
 	private _drawBorder({ context: ctx, bitmapSize, verticalPixelRatio }: BitmapCoordinatesRenderingScope): void {
 		if (this._chart.options().timeScale.borderVisible) {
 			ctx.fillStyle = this._lineColor();
 
-			const borderSize = Math.max(1, Math.floor(this._getRendererOptions().borderSize * verticalPixelRatio));
-			const borderTop = this._isPositionedOnTop() ? bitmapSize.height - borderSize : 0;
+			const rendererOptions = this._getRendererOptions();
+			const borderSize = Math.max(1, Math.floor(rendererOptions.borderSize * verticalPixelRatio));
+			const borderTop = rendererOptions.position === 'top' ? bitmapSize.height - borderSize : 0;
 
 			ctx.fillRect(0, borderTop, bitmapSize.width, borderSize);
 		}
@@ -555,7 +551,7 @@ export class TimeAxisWidget<HorzScaleItem> implements MouseEventHandlers, IDestr
 			return options.leftPriceScale.borderVisible && model.timeScale().options().borderVisible;
 		};
 
-		const backgroundColorGetter = () => this._isPositionedOnTop() ? model.backgroundTopColor() : model.backgroundBottomColor();
+		const backgroundColorGetter = () => this._chart.options().timeScale.position === 'top' ? model.backgroundTopColor() : model.backgroundBottomColor();
 
 		if (options.leftPriceScale.visible && this._leftStub === null) {
 			this._leftStub = new PriceAxisStub('left', options, params, borderVisibleGetter, backgroundColorGetter);

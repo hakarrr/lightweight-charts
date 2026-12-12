@@ -134,7 +134,7 @@ export class ChartWidget<HorzScaleItem> implements IDestroyable, IChartWidgetBas
 		this._syncGuiWithModel();
 
 		container.appendChild(this._element);
-		this._updateTimeAxisVisibility();
+		this._syncTimeAxis();
 		this._model.timeScale().optionsApplied().subscribe(this._model.fullUpdate.bind(this._model), this);
 		this._model.priceScalesOptionsChanged().subscribe(this._model.fullUpdate.bind(this._model), this);
 	}
@@ -266,8 +266,7 @@ export class ChartWidget<HorzScaleItem> implements IDestroyable, IChartWidgetBas
 		if (options['layout']?.panes) {
 			this._applyPanesOptions();
 		}
-		this._updateTimeAxisVisibility();
-		this._syncTimeAxisDomPosition();
+		this._syncTimeAxis();
 
 		this._applyAutoSizeOptions(options);
 	}
@@ -365,33 +364,6 @@ export class ChartWidget<HorzScaleItem> implements IDestroyable, IChartWidgetBas
 		}
 	}
 
-	private _isTimeAxisOnTop(): boolean {
-		return this._options.timeScale.visible && this._options.timeScale.position === 'top';
-	}
-
-	private _drawTimeAxisComposite(ctx: CanvasRenderingContext2D | null, firstPane: PaneWidget, targetY: number, addTopLayer?: boolean): void {
-		if (ctx === null) {
-			return;
-		}
-		const drawStub = (position: 'left' | 'right', targetX: number): void => {
-			const stub = ensureNotNull(position === 'left' ? this._timeAxisWidget.leftStub() : this._timeAxisWidget.rightStub());
-			stub.drawBitmap(ctx, targetX, targetY);
-		};
-
-		let targetX = 0;
-		if (this._isLeftAxisVisible()) {
-			drawStub('left', targetX);
-			targetX = ensureNotNull(firstPane.leftPriceAxisWidget()).getBitmapSize().width;
-		}
-
-		this._timeAxisWidget.drawBitmap(ctx, targetX, targetY, addTopLayer);
-		targetX += this._timeAxisWidget.getBitmapSize().width;
-
-		if (this._isRightAxisVisible()) {
-			drawStub('right', targetX);
-		}
-	}
-
 	/**
 	 * Traverses the widget's layout (pane and axis child widgets),
 	 * draws the screenshot (if rendering context is passed) and returns the screenshot bitmap size
@@ -400,13 +372,15 @@ export class ChartWidget<HorzScaleItem> implements IDestroyable, IChartWidgetBas
 	 * @param addTopLayer - if true, the top layer with crosshair and primitives will be drawn
 	 * @returns screenshot bitmap size
 	 */
+	// eslint-disable-next-line complexity
 	private _traverseLayout(ctx: CanvasRenderingContext2D | null, addTopLayer?: boolean): Size {
 		let totalWidth = 0;
 		let totalHeight = 0;
 
 		const firstPane = this._firstVisiblePaneWidget();
-		const timeAxisOnTop = this._isTimeAxisOnTop();
-		const timeAxisBitmapHeight = timeAxisOnTop ? this._timeAxisWidget.getBitmapSize().height : 0;
+		const timeAxisOnTop = this._options.timeScale.visible && this._options.timeScale.position === 'top';
+		const timeAxisBitmapSize = this._timeAxisWidget.getBitmapSize();
+		const timeAxisBitmapHeight = timeAxisOnTop ? timeAxisBitmapSize.height : 0;
 
 		const drawPriceAxises = (position: 'left' | 'right', targetX: number) => {
 			let targetY = timeAxisBitmapHeight;
@@ -469,11 +443,28 @@ export class ChartWidget<HorzScaleItem> implements IDestroyable, IChartWidgetBas
 		// draw time scale and stubs
 		if (this._options.timeScale.visible) {
 			const timeAxisTargetY = timeAxisOnTop ? 0 : totalHeight;
-			this._drawTimeAxisComposite(ctx, firstPane, timeAxisTargetY, addTopLayer);
 
-			if (!timeAxisOnTop) {
-				totalHeight += this._timeAxisWidget.getBitmapSize().height;
+			if (ctx !== null) {
+				const drawStub = (position: 'left' | 'right', targetX: number): void => {
+					const stub = ensureNotNull(position === 'left' ? this._timeAxisWidget.leftStub() : this._timeAxisWidget.rightStub());
+					stub.drawBitmap(ctx, targetX, timeAxisTargetY);
+				};
+
+				let targetX = 0;
+				if (this._isLeftAxisVisible()) {
+					drawStub('left', targetX);
+					targetX = ensureNotNull(firstPane.leftPriceAxisWidget()).getBitmapSize().width;
+				}
+
+				this._timeAxisWidget.drawBitmap(ctx, targetX, timeAxisTargetY, addTopLayer);
+				targetX += timeAxisBitmapSize.width;
+
+				if (this._isRightAxisVisible()) {
+					drawStub('right', targetX);
+				}
 			}
+
+			totalHeight += timeAxisOnTop ? 0 : timeAxisBitmapSize.height;
 		}
 
 		return size({
@@ -765,9 +756,6 @@ export class ChartWidget<HorzScaleItem> implements IDestroyable, IChartWidgetBas
 	}
 
 	private _syncGuiWithModel(): void {
-		// Position the axis before inserting panes relative to it.
-		this._syncTimeAxisDomPosition();
-
 		const panes = this._model.panes();
 		const targetPaneWidgetsCount = panes.length;
 		const actualPaneWidgetsCount = this._paneWidgets.length;
@@ -798,11 +786,11 @@ export class ChartWidget<HorzScaleItem> implements IDestroyable, IChartWidgetBas
 			if (i > 0) {
 				const paneSeparator = new PaneSeparator(this, i - 1, i);
 				this._paneSeparators.push(paneSeparator);
-				this._insertPaneElement(paneSeparator.getElement());
+				this._tableElement.appendChild(paneSeparator.getElement());
 			}
 
 			// insert paneWidget
-			this._insertPaneElement(paneWidget.getElement());
+			this._tableElement.appendChild(paneWidget.getElement());
 		}
 
 		for (let i = 0; i < targetPaneWidgetsCount; i++) {
@@ -815,27 +803,8 @@ export class ChartWidget<HorzScaleItem> implements IDestroyable, IChartWidgetBas
 			}
 		}
 
-		this._updateTimeAxisVisibility();
+		this._syncTimeAxis();
 		this._adjustSizeImpl();
-	}
-
-	private _insertPaneElement(element: HTMLElement): void {
-		if (this._options.timeScale.position === 'top') {
-			this._tableElement.appendChild(element);
-		} else {
-			this._tableElement.insertBefore(element, this._timeAxisWidget.getElement());
-		}
-	}
-
-	private _syncTimeAxisDomPosition(): void {
-		const timeAxisElement = this._timeAxisWidget.getElement();
-		if (this._options.timeScale.position === 'top') {
-			if (this._tableElement.firstElementChild !== timeAxisElement) {
-				this._tableElement.insertBefore(timeAxisElement, this._tableElement.firstElementChild);
-			}
-		} else if (this._tableElement.lastElementChild !== timeAxisElement) {
-			this._tableElement.appendChild(timeAxisElement);
-		}
 	}
 
 	private _getMouseEventParamsImpl(
@@ -921,9 +890,17 @@ export class ChartWidget<HorzScaleItem> implements IDestroyable, IChartWidgetBas
 		this._crosshairMoved.fire(() => this._getMouseEventParamsImpl(time, point, event));
 	}
 
-	private _updateTimeAxisVisibility(): void {
-		const display = this._options.timeScale.visible ? '' : 'none';
-		this._timeAxisWidget.getElement().style.display = display;
+	private _syncTimeAxis(): void {
+		const element = this._timeAxisWidget.getElement();
+		const table = this._tableElement;
+		const onTop = this._options.timeScale.position === 'top';
+		element.style.display = this._options.timeScale.visible ? '' : 'none';
+		// keep the axis on its configured edge: first for top, last for bottom
+		if (onTop) {
+			table.prepend(element);
+		} else {
+			table.append(element);
+		}
 	}
 
 	private _firstVisiblePaneWidget(): PaneWidget {
